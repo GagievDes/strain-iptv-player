@@ -14,14 +14,15 @@
     "preview:web": "vite preview --mode web --host 127.0.0.1 --port 4173",
     "ensure:ffmpeg": "node scripts/ensure-win-ffmpeg.mjs",
     "icons": "node scripts/build-icons.mjs",
-    "dist:win": "npm run ensure:ffmpeg && npm run build && electron-builder --win",
-    "dist:win:store": "npm run ensure:ffmpeg && npm run build && electron-builder --win nsis",
-    "dist:win:portable": "npm run ensure:ffmpeg && npm run build && electron-builder --win portable",
+    "dist:win": "npm run ensure:ffmpeg && npm run build && electron-builder --win --publish never",
+    "dist:win:store": "npm run ensure:ffmpeg && npm run build && electron-builder --win nsis --publish never",
+    "dist:win:portable": "npm run ensure:ffmpeg && npm run build && electron-builder --win portable --publish never",
     "electron:dev": "vite"
   },
   "build": {
     "appId": "com.strain.iptvplayer",
     "productName": "Strain IPTV Player",
+    "publish": null,
     "directories": {
       "output": "release",
       "buildResources": "build"
