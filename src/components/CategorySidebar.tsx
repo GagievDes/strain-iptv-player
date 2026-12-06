@@ -1,5 +1,7 @@
+import { useRef } from 'react'
 import { Clapperboard, Film, History, Tv } from 'lucide-react'
 import type { LibrarySection } from './HomeScreen'
+import { useTvKeys } from '../lib/tvKeys'
 
 type CategorySidebarProps = {
   section: LibrarySection
@@ -29,9 +31,11 @@ export function CategorySidebar({
   onGoHome,
 }: CategorySidebarProps) {
   const Icon = section === 'live' ? Tv : section === 'movies' ? Clapperboard : Film
+  const asideRef = useRef<HTMLElement>(null)
+  useTvKeys(asideRef)
 
   return (
-    <aside className="browse-sidebar">
+    <aside className="browse-sidebar" ref={asideRef}>
       <button type="button" className="ghost-btn wide" onClick={onGoHome}>
         ← Home
       </button>

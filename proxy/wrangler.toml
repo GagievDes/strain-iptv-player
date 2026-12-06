@@ -1,0 +1,9 @@
+name = "strain-iptv-relay"
+main = "src/worker.js"
+compatibility_date = "2024-12-01"
+
+# Optional. Leave empty to relay any public http(s) host.
+# Set this to your provider hostname so the worker is not an open relay:
+# ALLOWED_HOSTS = "example-provider.com"
+[vars]
+ALLOWED_HOSTS = ""

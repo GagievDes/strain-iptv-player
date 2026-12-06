@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ChevronLeft, LoaderCircle, Star } from 'lucide-react'
+import { useTvKeys } from '../lib/tvKeys'
 import type { MediaItem, SeriesShow } from '../lib/media'
 import type { WatchProgress } from '../lib/storage'
 
@@ -74,13 +75,16 @@ export function ThumbnailGrid({
   emptyTitle,
   emptyHint,
 }: ThumbnailGridProps) {
+  const stageRef = useRef<HTMLElement>(null)
+  useTvKeys(stageRef, '.thumb-hit, .thumb-toolbar button, .fav-btn')
+
   const filtered = items.filter((item) => {
     const label = isWatchProgress(item) ? item.title : item.name
     return label.toLowerCase().includes(search.trim().toLowerCase())
   })
 
   return (
-    <section className="thumb-stage">
+    <section className="thumb-stage" ref={stageRef}>
       <div className="thumb-toolbar">
         <div className="thumb-heading">
           {onBack && (

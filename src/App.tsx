@@ -31,6 +31,7 @@ import {
   type XtreamCredentials,
 } from './lib/xtream'
 import { titleHasActor } from './lib/metadata'
+import { isBlockedFetchError, ProviderBlockedError, throughProxy } from './lib/platform'
 
 type Session = {
   displayName: string
@@ -53,10 +54,15 @@ async function readPlaylistFromUrl(url: string) {
   if (window.streamcast?.fetchPlaylistUrl) {
     return window.streamcast.fetchPlaylistUrl(url)
   }
-  const response = await fetch(url)
-  if (!response.ok) throw new Error(`Failed to fetch playlist (${response.status})`)
-  const content = await response.text()
-  return { path: url, content, name: url.split('/').pop() || 'Remote playlist' }
+  try {
+    const response = await fetch(throughProxy(url))
+    if (!response.ok) throw new Error(`Failed to fetch playlist (${response.status})`)
+    const content = await response.text()
+    return { path: url, content, name: url.split('/').pop() || 'Remote playlist' }
+  } catch (error) {
+    if (error instanceof ProviderBlockedError || isBlockedFetchError(error)) throw new ProviderBlockedError()
+    throw error
+  }
 }
 
 async function openLocalPlaylist() {
@@ -437,7 +443,7 @@ export default function App() {
     setBusy(true)
     setError(null)
     try {
-      const response = await fetch('/sample-playlist.m3u')
+      const response = await fetch(`${import.meta.env.BASE_URL}sample-playlist.m3u`)
       if (!response.ok) throw new Error('Sample playlist is missing.')
       const live = parseM3U(await response.text())
       setM3uLive(live)

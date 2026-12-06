@@ -1,3 +1,5 @@
+import { fetchText } from './platform'
+
 export type SubtitleSourceKind = 'hls' | 'text' | 'external'
 
 export type SubtitleTrack = {
@@ -839,21 +841,7 @@ export function expandSubtitleApiUrls(
 }
 
 export async function fetchSubtitleText(url: string): Promise<string | null> {
-  try {
-    if (window.streamcast?.fetchText) {
-      return await window.streamcast.fetchText(url)
-    }
-    const response = await fetch(url, {
-      headers: {
-        Accept: 'text/vtt, text/plain, application/x-subrip, */*',
-        'User-Agent': 'StreamCast/1.0',
-      },
-    })
-    if (!response.ok) return null
-    return await response.text()
-  } catch {
-    return null
-  }
+  return fetchText(url)
 }
 
 /** Probe candidate URLs; return working SRT/VTT/ASS refs plus how many URLs were tried. */
