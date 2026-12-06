@@ -1,5 +1,8 @@
+import { useRef, useState } from 'react'
 import { Clapperboard, Film, Tv } from 'lucide-react'
 import { STRAIN_LOGO_URL } from '../lib/brand'
+import { getProxyUrl, isDesktopApp, setProxyUrl } from '../lib/platform'
+import { useTvKeys } from '../lib/tvKeys'
 
 export type LibrarySection = 'live' | 'movies' | 'series'
 
@@ -11,8 +14,13 @@ type HomeScreenProps = {
 }
 
 export function HomeScreen({ displayName, onOpenSection, onSignOut, onChangeSource }: HomeScreenProps) {
+  const screenRef = useRef<HTMLDivElement>(null)
+  const web = !isDesktopApp()
+  const [proxy, setProxy] = useState(getProxyUrl())
+  useTvKeys(screenRef)
+
   return (
-    <div className="home-screen">
+    <div className="home-screen" ref={screenRef}>
       <header className="home-top">
         <div className="home-brand">
           <img className="brand-logo" src={STRAIN_LOGO_URL} alt="" width={44} height={44} />
@@ -56,6 +64,35 @@ export function HomeScreen({ displayName, onOpenSection, onSignOut, onChangeSour
           <span>Series</span>
         </button>
       </div>
+
+      {web && (
+        <form
+          className="proxy-box home-proxy"
+          onSubmit={(event) => {
+            event.preventDefault()
+            setProxyUrl(proxy)
+          }}
+        >
+          <label className="field">
+            <span>Proxy URL</span>
+            <div className="field-shell">
+              <input
+                type="url"
+                inputMode="url"
+                placeholder="https://your-name.workers.dev"
+                value={proxy}
+                onChange={(event) => {
+                  setProxy(event.target.value)
+                  setProxyUrl(event.target.value)
+                }}
+              />
+            </div>
+          </label>
+          <p className="hint">
+            Used when the browser blocks your provider. Leave empty to try a direct connection. Saved in this browser only.
+          </p>
+        </form>
+      )}
     </div>
   )
 }

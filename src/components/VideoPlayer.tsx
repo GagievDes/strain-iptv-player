@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Hls from 'hls.js'
+import mpegts from 'mpegts.js'
 import {
   Captions,
   Maximize2,
@@ -26,6 +27,7 @@ import {
   discoverXtreamSubtitleCandidates,
   type XtreamCredentials,
 } from '../lib/xtream'
+import { getProxyUrl, isDesktopApp, PROXY_BLOCKED_MESSAGE, throughProxy } from '../lib/platform'
 
 type VideoPlayerProps = {
   item: MediaItem | null
@@ -40,6 +42,22 @@ type VideoPlayerProps = {
 function isHlsUrl(url: string) {
   // Match working.exe: only treat real playlist URLs as HLS (not password substrings).
   return /\.m3u8($|\?)/i.test(url)
+}
+
+function mpegtsKind(url: string): 'mse' | 'flv' | null {
+  if (/\.flv($|\?)/i.test(url)) return 'flv'
+  if (/\.ts($|\?)/i.test(url)) return 'mse'
+  return null
+}
+
+function webBlockedHttp(url: string) {
+  if (isDesktopApp() || getProxyUrl()) return false
+  if (typeof location === 'undefined' || location.protocol !== 'https:') return false
+  try {
+    return new URL(url).protocol === 'http:'
+  } catch {
+    return false
+  }
 }
 
 function formatTime(seconds: number) {
@@ -62,6 +80,7 @@ function isListableTextTrack(track: TextTrack) {
 export function VideoPlayer({ item, resumeAtSeconds = 0, xtream, onProgress }: VideoPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const hlsRef = useRef<Hls | null>(null)
+  const mpegtsRef = useRef<ReturnType<typeof mpegts.createPlayer> | null>(null)
   const onProgressRef = useRef(onProgress)
   const externalBlobUrls = useRef<string[]>([])
   const externalTrackEls = useRef<HTMLTrackElement[]>([])
@@ -257,6 +276,10 @@ export function VideoPlayer({ item, resumeAtSeconds = 0, xtream, onProgress }: V
         hlsRef.current.destroy()
         hlsRef.current = null
       }
+      if (mpegtsRef.current) {
+        mpegtsRef.current.destroy()
+        mpegtsRef.current = null
+      }
       video.removeAttribute('src')
       video.load()
       clearExternalTracks()
@@ -365,6 +388,12 @@ export function VideoPlayer({ item, resumeAtSeconds = 0, xtream, onProgress }: V
       setSubsStatus(null)
       setSubsScanFinal(false)
 
+      const showBlocked = () => {
+        setLoading(false)
+        setSubsScanFinal(true)
+        setError(PROXY_BLOCKED_MESSAGE)
+      }
+
       const fail = () => {
         if (cancelled) return
         urlIndex += 1
@@ -377,6 +406,14 @@ export function VideoPlayer({ item, resumeAtSeconds = 0, xtream, onProgress }: V
         setError('Stream failed to load. Try another title.')
       }
 
+      // Desktop stays on the direct URL. The web build may prefix a user-supplied proxy.
+      const desktop = isDesktopApp()
+      if (!desktop && webBlockedHttp(url)) {
+        showBlocked()
+        return
+      }
+      const sourceUrl = desktop ? url : throughProxy(url)
+
       if (isHlsUrl(url) && Hls.isSupported()) {
         const hls = new Hls({
           enableWorker: true,
@@ -385,7 +422,7 @@ export function VideoPlayer({ item, resumeAtSeconds = 0, xtream, onProgress }: V
         })
         hlsRef.current = hls
         hls.subtitleDisplay = false
-        hls.loadSource(url)
+        hls.loadSource(sourceUrl)
         hls.attachMedia(video)
         hls.on(Hls.Events.MANIFEST_PARSED, () => {
           applyResume()
@@ -398,12 +435,50 @@ export function VideoPlayer({ item, resumeAtSeconds = 0, xtream, onProgress }: V
         })
         hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, () => refreshTextTracks())
         hls.on(Hls.Events.ERROR, (_event, data) => {
-          if (data.fatal) fail()
+          if (!data.fatal) return
+          if (!desktop && data.type === Hls.ErrorTypes.NETWORK_ERROR && !getProxyUrl()) {
+            showBlocked()
+            return
+          }
+          fail()
         })
         return
       }
 
-      video.src = url
+      const tsKind = mpegtsKind(url)
+      if (!desktop && tsKind && mpegts.isSupported()) {
+        const player = mpegts.createPlayer(
+          {
+            type: tsKind,
+            isLive: item?.kind === 'live',
+            url: sourceUrl,
+            cors: true,
+            withCredentials: false,
+          },
+          { enableWorker: false, lazyLoad: false },
+        )
+        mpegtsRef.current = player
+        player.attachMediaElement(video)
+        player.on(mpegts.Events.ERROR, (errorType: string) => {
+          if (cancelled) return
+          if (!getProxyUrl() && errorType === mpegts.ErrorTypes.NETWORK_ERROR) {
+            showBlocked()
+            return
+          }
+          fail()
+        })
+        player.load()
+        const started = player.play()
+        if (started && typeof (started as Promise<void>).catch === 'function') {
+          void (started as Promise<void>).catch(() => {
+            setError('Playback was blocked. Press play to start.')
+            setLoading(false)
+          })
+        }
+        return
+      }
+
+      video.src = sourceUrl
       void video.play().catch(fail)
     }
 
@@ -422,6 +497,17 @@ export function VideoPlayer({ item, resumeAtSeconds = 0, xtream, onProgress }: V
 
     const onMediaError = () => {
       if (cancelled) return
+      const mediaError = video.error
+      if (
+        !isDesktopApp() &&
+        !getProxyUrl() &&
+        mediaError?.code === MediaError.MEDIA_ERR_NETWORK
+      ) {
+        setLoading(false)
+        setSubsScanFinal(true)
+        setError(PROXY_BLOCKED_MESSAGE)
+        return
+      }
       urlIndex += 1
       if (urlIndex < candidates.length) {
         playUrl(candidates[urlIndex])
@@ -481,6 +567,51 @@ export function VideoPlayer({ item, resumeAtSeconds = 0, xtream, onProgress }: V
       cleanup()
     }
   }, [item, resumeAtSeconds, xtream])
+
+  useEffect(() => {
+    if (!item) return
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target
+      if (
+        target instanceof HTMLElement &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+      ) {
+        return
+      }
+      const shell = document.getElementById('player-shell')
+      const active = document.activeElement
+      const focusInPlayer =
+        !active ||
+        active === document.body ||
+        active === document.documentElement ||
+        (shell != null && shell.contains(active))
+      if (!focusInPlayer) return
+      const video = videoRef.current
+      if (!video) return
+      if (event.key === ' ' || event.key === 'MediaPlayPause' || event.key === 'Enter') {
+        if (target instanceof HTMLElement && target.tagName === 'BUTTON') return
+        event.preventDefault()
+        if (video.paused) void video.play().catch(() => setError('Unable to start playback.'))
+        else video.pause()
+      } else if ((event.key === 'ArrowRight' || event.key === 'MediaFastForward') && canSeek) {
+        event.preventDefault()
+        video.currentTime = Math.min((video.currentTime || 0) + 10, Number.isFinite(video.duration) ? video.duration : Infinity)
+      } else if ((event.key === 'ArrowLeft' || event.key === 'MediaRewind') && canSeek) {
+        event.preventDefault()
+        video.currentTime = Math.max((video.currentTime || 0) - 10, 0)
+      } else if (event.key === 'm' || event.key === 'M') {
+        video.muted = !video.muted
+        setMuted(video.muted)
+      } else if (event.key === 'f' || event.key === 'F') {
+        const shell = document.getElementById('player-shell')
+        if (!shell) return
+        if (!document.fullscreenElement) void shell.requestFullscreen()
+        else void document.exitFullscreen()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [item, canSeek])
 
   const togglePlay = () => {
     const video = videoRef.current
@@ -631,8 +762,10 @@ export function VideoPlayer({ item, resumeAtSeconds = 0, xtream, onProgress }: V
                         <p className="subs-empty">
                           {subsStatus ||
                             (subsScanFinal
-                              ? 'No text softsubs from the panel for this title.'
-                              : null)}
+                              ? isDesktopApp()
+                                ? 'No text softsubs from the panel for this title.'
+                                : 'No sidecar subtitles for this title. Embedded soft-subs need the Windows app.'
+                              : 'Looking for subtitles…')}
                         </p>
                       )}
 

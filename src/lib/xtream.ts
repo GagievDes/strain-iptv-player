@@ -1,5 +1,6 @@
 import type { MediaItem, SeriesShow } from './media'
 import { cleanMeta, extractTitleMetadata, pickMeta } from './metadata'
+import { fetchJson } from './platform'
 import {
   buildPanelSubtitleEndpoints,
   expandLanguageToPanelSubtitleUrls,
@@ -128,23 +129,6 @@ export function normalizeXtreamBase(server: string): string {
   url.hash = ''
 
   return trimSlash(url.toString())
-}
-
-async function fetchJson(url: string): Promise<unknown> {
-  if (window.streamcast?.fetchJson) {
-    return window.streamcast.fetchJson(url)
-  }
-
-  const response = await fetch(url, {
-    headers: {
-      Accept: 'application/json, text/plain, */*',
-      'User-Agent': 'StreamCast/1.0',
-    },
-  })
-  if (!response.ok) {
-    throw new Error(`Provider request failed (${response.status})`)
-  }
-  return response.json()
 }
 
 function apiUrl(

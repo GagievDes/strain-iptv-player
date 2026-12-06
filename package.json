@@ -7,8 +7,11 @@
   "license": "MIT",
   "scripts": {
     "dev": "vite",
+    "dev:web": "vite --mode web --host 127.0.0.1 --port 4173",
     "build": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.json --noEmit && vite build",
+    "build:web": "tsc -p tsconfig.json --noEmit && vite build --mode web && node -e \"require('fs').copyFileSync('dist-web/index.html','dist-web/404.html')\"",
     "preview": "vite preview",
+    "preview:web": "vite preview --mode web --host 127.0.0.1 --port 4173",
     "ensure:ffmpeg": "node scripts/ensure-win-ffmpeg.mjs",
     "icons": "node scripts/build-icons.mjs",
     "dist:win": "npm run ensure:ffmpeg && npm run build && electron-builder --win",
@@ -75,13 +78,12 @@
   },
   "dependencies": {
     "hls.js": "^1.5.17",
+    "mpegts.js": "^1.8.0",
     "lucide-react": "^0.468.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
-    "@ffmpeg-installer/win32-x64": "^4.1.0",
-    "@ffprobe-installer/win32-x64": "^5.1.0",
     "@types/node": "^22.10.2",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
@@ -92,5 +94,9 @@
     "vite": "^6.0.3",
     "vite-plugin-electron": "^0.28.8",
     "vite-plugin-electron-renderer": "^0.14.6"
+  },
+  "optionalDependencies": {
+    "@ffmpeg-installer/win32-x64": "^4.1.0",
+    "@ffprobe-installer/win32-x64": "^5.1.0"
   }
 }

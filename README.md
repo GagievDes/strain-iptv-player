@@ -1,6 +1,6 @@
 # Strain IPTV Player
 
-Windows IPTV player (Electron + React). Xtream Codes login, Live / Movies / Series, seek, subtitles, resume, and series/movie detail.
+Windows IPTV player (Electron + React) and a browser build for GitHub Pages. Xtream Codes login, Live / Movies / Series, seek, subtitles, resume, and series/movie detail.
 
 Windows portable IPTV player. Release assets on this repo are the official download binaries for Microsoft Store Partner Center packaging. The **v1.0.0** release asset [`StrainIPTVPlayer.exe`](https://github.com/GagievDes/strain-iptv-player/releases/download/v1.0.0/StrainIPTVPlayer.exe) is that Store package link and is left in place. Do not delete or replace it.
 
@@ -21,13 +21,14 @@ Window/installer icons: `build/icon.png` + `build/icon.ico`.
 npm run icons   # rebuild PNG/ICO from SVG (or replace PNG first with the official mark)
 ```
 
-## Run / package
+## Desktop
 
 ```bash
 npm install --force
 npm run dist:win              # NSIS Store setup + portable
 npm run dist:win:store        # Store Package URL artifact only
 npm run dist:win:portable     # portable only
+npm run dev                   # Electron + Vite
 ```
 
 | Output | Use |
@@ -37,11 +38,39 @@ npm run dist:win:portable     # portable only
 
 See **[STORE_INSTALLER.md](./STORE_INSTALLER.md)** for Partner Center fields. Newer Store builds use the NSIS setup, not the v1.0.0 portable asset already attached to the release.
 
-## Dev
+Playback on desktop stays the direct-URL path. Soft-subs that are embedded in the file are extracted with the bundled ffmpeg after playback starts.
+
+## Web (GitHub Pages)
+
+After this branch is merged, the site is:
+
+**https://gagievdes.github.io/strain-iptv-player/**
 
 ```bash
-npm install --force
-npm run dev
+npm run dev:web
+npm run build:web
 ```
 
-Playback remains the direct-URL path. Softsubs are best-effort after play.
+The web build uses Vite base `/strain-iptv-player/`. GitHub Actions workflow `.github/workflows/pages.yml` publishes `dist-web` from `main`.
+
+Arrow keys move through the home tiles, categories, and posters. In the player, Left / Right seek, Space or Enter plays and pauses, M mutes, and F toggles fullscreen. Those keys are skipped while you are typing in a field.
+
+### Direct connection
+
+Leave **Proxy URL** empty. That works when the provider (or a demo stream) is already HTTPS and sends `Access-Control-Allow-Origin`. The built-in sample playlist uses public HTTPS HLS streams and plays this way. Sign-in, watch history, and resume are stored in this browser's localStorage only. They are not written into the repo and they are not sent to GitHub.
+
+### When you need the proxy
+
+GitHub Pages is HTTPS. Most Xtream servers answer on plain HTTP and do not send CORS headers. The browser blocks those calls, and the app tells you to set a Proxy URL. Deploy the Worker in **[proxy/README.md](./proxy/README.md)**:
+
+```bash
+cd proxy
+npx wrangler login
+npx wrangler deploy
+```
+
+Paste the printed `https://….workers.dev` address into **Proxy URL** and sign in again. The Worker forwards API calls and streams, and rewrites `.m3u8` files so segments also go through it.
+
+The Worker can only reach providers on the public internet. A server that lives only on your home network still needs the Windows app. Embedded soft-subs (ffmpeg demux) are desktop-only. The web player still plays the video and loads sidecar subtitle files when the provider allows them.
+
+`npm run dist:win` and `npm run dist:win:store` are unchanged and do not use the proxy.

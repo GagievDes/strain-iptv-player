@@ -1,6 +1,8 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { Eye, EyeOff, FileUp, KeyRound, Link2, LoaderCircle, Server } from 'lucide-react'
 import type { XtreamCredentials } from '../lib/xtream'
+import { getProxyUrl, isDesktopApp, PROXY_BLOCKED_MESSAGE, setProxyUrl } from '../lib/platform'
+import { useTvKeys } from '../lib/tvKeys'
 
 type SourceMode = 'xtream' | 'url' | 'file'
 
@@ -25,12 +27,16 @@ export function PlaylistImporter({
   onLoadXtream,
   onLoadDemo,
 }: PlaylistImporterProps) {
+  const rootRef = useRef<HTMLElement>(null)
+  const web = !isDesktopApp()
   const [mode, setMode] = useState<SourceMode>('xtream')
   const [url, setUrl] = useState('')
   const [server, setServer] = useState(savedXtream?.server ?? '')
   const [username, setUsername] = useState(savedXtream?.username ?? '')
   const [password, setPassword] = useState(savedXtream?.password ?? '')
   const [showPassword, setShowPassword] = useState(false)
+  const [proxy, setProxy] = useState(getProxyUrl())
+  useTvKeys(rootRef, 'button:not([disabled]), .mode-tabs button')
 
   const handleUrlSubmit = (event: FormEvent) => {
     event.preventDefault()
@@ -45,7 +51,7 @@ export function PlaylistImporter({
   }
 
   return (
-    <section className="importer" aria-label="Playlist sources">
+    <section className="importer" aria-label="Playlist sources" ref={rootRef}>
       <div className="importer-head">
         <p className="eyebrow">Connect</p>
         <h2>Add your IPTV source</h2>
@@ -151,6 +157,40 @@ export function PlaylistImporter({
         </form>
       )}
 
+      {web && (
+        <form
+          className="proxy-box"
+          onSubmit={(event) => {
+            event.preventDefault()
+            setProxyUrl(proxy)
+          }}
+        >
+          <label className="field">
+            <span>Proxy URL</span>
+            <div className="field-shell">
+              <Server size={16} aria-hidden />
+              <input
+                type="url"
+                inputMode="url"
+                placeholder="https://your-name.workers.dev"
+                value={proxy}
+                autoComplete="off"
+                spellCheck={false}
+                onChange={(event) => {
+                  setProxy(event.target.value)
+                  setProxyUrl(event.target.value)
+                }}
+              />
+            </div>
+          </label>
+          <p className="hint">
+            Optional. Leave this empty to try your provider directly. HTTPS pages cannot call most plain-HTTP IPTV
+            servers. Deploy the worker in the proxy folder and paste its address here. The login above stays in this
+            browser and is never uploaded.
+          </p>
+        </form>
+      )}
+
       {mode === 'url' && (
         <form className="stack-form" onSubmit={handleUrlSubmit}>
           <label className="field">
@@ -203,6 +243,13 @@ export function PlaylistImporter({
       {error && (
         <p className="form-error" role="alert">
           {error}
+          {web && error === PROXY_BLOCKED_MESSAGE && (
+            <>
+              {' '}
+              Steps: open the <code>proxy</code> folder, run <code>npx wrangler login</code> then{' '}
+              <code>npx wrangler deploy</code>, and paste the workers.dev URL above.
+            </>
+          )}
         </p>
       )}
     </section>
